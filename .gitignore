@@ -4,3 +4,4 @@ Niepotrzebne/
 *.pt
 *.onnx
 .DS_Store
+models/

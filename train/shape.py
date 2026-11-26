@@ -1,6 +1,7 @@
 """Train G-Figure net C on Ludki generated in a background process: silhouette and keypoints in, depth, thickness, parts and keypoint depth out."""
 
 import argparse
+import inspect
 import json
 import math
 import multiprocessing as mp
@@ -249,7 +250,7 @@ def main():
     save(step)
     model.eval().cpu()
     torch.onnx.export(model, torch.zeros(1, 1 + NKP, res, res), os.path.join(a.out, "g-figure-shape.onnx"),
-                      input_names=["x"], output_names=["zf", "thick", "part_f", "part_b", "kpz"], opset_version=17,
+                      input_names=["x"], output_names=["zf", "thick", "part_f", "part_b", "kpz"], opset_version=17, **({"dynamo": False} if "dynamo" in inspect.signature(torch.onnx.export).parameters else {}),
                       dynamic_axes={"x": {0: "b"}})
     json.dump({"res": res, "sigma_px": 1.5, "steps": step, "parts": ludki.PARTS, "keypoints": ludki.COCO,
                "hours": round((time.time() - t0) / 3600, 3)}, open(os.path.join(a.out, "g-figure-shape.json"), "w"), indent=1)

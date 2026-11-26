@@ -1,6 +1,7 @@
 """Train G-Figure net A on COCO 2017: a crop around one person in, that person's mask and 17 keypoint heatmaps out."""
 
 import argparse
+import inspect
 import glob
 import json
 import math
@@ -255,7 +256,7 @@ def main():
     save(step)
     model.eval().cpu()
     torch.onnx.export(model, torch.zeros(1, 3, S, S), os.path.join(a.out, "g-figure-cut.onnx"), input_names=["x"],
-                      output_names=["mask", "heat"], opset_version=17, dynamic_axes={"x": {0: "b"}})
+                      output_names=["mask", "heat"], opset_version=17, **({"dynamo": False} if "dynamo" in inspect.signature(torch.onnx.export).parameters else {}), dynamic_axes={"x": {0: "b"}})
     json.dump({"res": S, "heat_res": H, "input": "rgb/255*2-1", "steps": step, "keypoints_flip": COCO_FLIP,
                "hours": round((time.time() - t0) / 3600, 3)}, open(os.path.join(a.out, "g-figure-cut.json"), "w"), indent=1)
     print(f"done: {step} steps", flush=True)
