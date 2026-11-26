@@ -54,8 +54,13 @@ code.
 
 ## Status
 
-Ludki generator done. Next: network A on COCO, then C on Ludki, then D, then
-the app.
+- Ludki generator: done.
+- Net A (cut): trained on COCO for 4 h, mask IoU 0.78 and 77% of keypoints within 5% of the crop on validation.
+- Net C (shape): trained on Ludki for 3.5 h, depth L1 0.033 and 92% body parts on validation.
+- Net D (back): training on DeepFashion.
+- App v1 in `web/`: photo in, rotatable 3D figure out in about 4 s on a laptop, Studio and Bryce looks, GLB download. Dance and ragdoll come next.
+
+Run it locally by serving the repo root and opening `/web/`. The ONNX files live in `models/` and are not in git yet.
 
 ## Setup
 
