@@ -70,3 +70,13 @@ class CutNet(nn.Module):
     def forward(self, x):
         f = self.body(x)
         return self.mask(f[-1]), self.kp(f[-3])
+
+
+class BackNet(nn.Module):
+    def __init__(self, widths=(48, 96, 192, 320, 448)):
+        super().__init__()
+        self.body = UNet(4, widths)
+        self.out = head(widths[0], 3, 64)
+
+    def forward(self, x):
+        return torch.tanh(self.out(self.body(x)[-1]))
