@@ -23,6 +23,11 @@ NC, NE = len(CAPS), len(ELLS)
 C = {n: i for i, n in enumerate(CAPS)}
 E = {n: NC + i for i, n in enumerate(ELLS)}
 LABELS = CAPS + ELLS + ["bag"]
+PARTS = ["bg", "head", "neck", "chest", "belly", "l_uarm", "l_farm", "l_hand", "r_uarm", "r_farm", "r_hand",
+         "l_thigh", "l_shin", "l_foot", "r_thigh", "r_shin", "r_foot"]
+PART_FLIP = [0, 1, 2, 3, 4, 8, 9, 10, 5, 6, 7, 14, 15, 16, 11, 12, 13]
+LABEL_PART = np.array([2, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 4, 1, 1,
+                       4, 4, 3, 3, 3, 1, 1, 1, 1, 1, 3, 3, 1, 1, 1, 3], dtype=np.uint8)
 
 SKIN, TOP, TOP2, BOTTOM, BOTTOM2, SHOES, SOLE, HAIR, HAT, BAG, LIPS, IRIS = range(12)
 BASE = np.array([SKIN] * 13 + [BOTTOM, HAIR, HAIR]
@@ -479,7 +484,7 @@ def _project(P, x):
     return np.stack([(x[..., 0] - fr[:, 0][:, None]) / h, -(x[..., 1] - fr[:, 1][:, None]) / h, (x[..., 2] - zp[:, None]) / h], -1)
 
 
-def render(P, res=256, steps=96):
+def render(P, res=256, steps=96, shade=True):
     B = P["caps"].shape[0]
     oz = np.zeros((B, 2, res, res))
     ohit = np.zeros((B, 2, res, res), np.uint8)
@@ -489,11 +494,13 @@ def render(P, res=256, steps=96):
     oao = np.zeros((B, 2, res, res))
     K.trace(P["caps"], P["ells"], P["box"], P["bnd"], P["frame"], res, steps, oz, ohit, olab, oh, onrm, oao)
     mask = (ohit[:, 0] & ohit[:, 1]).astype(bool)
-    front = _shade(P, 0, mask, oz[:, 0], olab[:, 0], oh[:, 0], onrm[:, 0], oao[:, 0], res)
-    back = _shade(P, 1, mask, oz[:, 1], olab[:, 1], oh[:, 1], onrm[:, 1], oao[:, 1], res)
+    front = _shade(P, 0, mask, oz[:, 0], olab[:, 0], oh[:, 0], onrm[:, 0], oao[:, 0], res) if shade else None
+    back = _shade(P, 1, mask, oz[:, 1], olab[:, 1], oh[:, 1], onrm[:, 1], oao[:, 1], res) if shade else None
     half = P["frame"][:, 2][:, None, None]
     zp = P["Pj"][:, J["pelvis"], 2][:, None, None]
     zf = np.where(mask, (oz[:, 0] - zp) / half, 0).astype(np.float32)
     zb = np.where(mask, (oz[:, 1] - zp) / half, 0).astype(np.float32)
-    return dict(rgb=front, back=back, mask=mask, zf=zf, zb=zb, label=np.where(mask, olab[:, 0], -1),
+    part_f = np.where(mask, LABEL_PART[np.clip(olab[:, 0], 0, len(LABELS) - 1)], 0).astype(np.uint8)
+    part_b = np.where(mask, LABEL_PART[np.clip(olab[:, 1], 0, len(LABELS) - 1)], 0).astype(np.uint8)
+    return dict(rgb=front, back=back, mask=mask, zf=zf, zb=zb, label=np.where(mask, olab[:, 0], -1), part_f=part_f, part_b=part_b,
                 kp=_project(P, P["kp"]).astype(np.float32), skel=_project(P, P["Pj"]).astype(np.float32))
