@@ -57,7 +57,7 @@ code.
 - Ludki generator: done.
 - Net A (cut): trained on COCO for 4 h, mask IoU 0.78 and 77% of keypoints within 5% of the crop on validation.
 - Net C (shape): trained on Ludki for 3.5 h, depth L1 0.033 and 92% body parts on validation.
-- Net D (back): training on DeepFashion.
+- Net D (back): v2 trained on 429 strictly filtered DeepFashion front/back pairs plus 8,000 Ludki pairs. Backs of heads come out as hair and clothes carry over, patterns stay blurred. v1, trained on 3,303 loosely filtered pairs, learned from back shots that were often close-ups of legs and came out muddy.
 - App v1 in `web/`: photo in, rotatable 3D figure out in about 4 s on a laptop, Studio and Bryce looks, GLB download. Dance and ragdoll come next.
 
 Run it locally by serving the repo root and opening `/web/`. The ONNX files live in `models/` and are not in git yet.

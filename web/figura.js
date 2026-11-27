@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 
 const MODELS = new URL('../models/', import.meta.url).href;
+const VERSION = '2';
 const A = 256, C = 128, H = 64, FRAC = 0.86, NKP = 17;
 export const BONES = [[5, 7], [7, 9], [6, 8], [8, 10], [5, 6], [5, 11], [6, 12], [11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [0, 1], [0, 2], [1, 3], [2, 4]];
 
@@ -9,9 +10,10 @@ const sessions = {};
 async function net(name) {
   if (!(name in sessions)) {
     sessions[name] = (async () => {
-      const r = await fetch(MODELS + name, { method: 'HEAD' }).catch(() => null);
+      const url = `${MODELS}${name}?v=${VERSION}`;
+      const r = await fetch(url, { method: 'HEAD' }).catch(() => null);
       if (!r || !r.ok) return null;
-      return ort.InferenceSession.create(MODELS + name, { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
+      return ort.InferenceSession.create(url, { executionProviders: ['wasm'], graphOptimizationLevel: 'all' });
     })();
   }
   return sessions[name];
