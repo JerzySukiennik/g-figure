@@ -1,5 +1,6 @@
 // G-Figure pipeline: photo -> person crop, mask and skeleton (net A) -> depth, thickness and parts (net C) -> back photo (net D) -> textured mesh.
 import * as THREE from 'three';
+import { joints, skin, rig, Motion } from './ruch.js';
 
 const MODELS = new URL('../models/', import.meta.url).href;
 const VERSION = '2';
@@ -218,14 +219,17 @@ export async function figure(img, onStep) {
     x[(1 + k) * C * C + y * C + xx] = Math.exp(-((gx - kp[k].x) ** 2 + (gy - kp[k].y) ** 2) / (2 * sig * sig));
   }
   const so = await shape.run({ x: new ort.Tensor('float32', x, [1, 1 + NKP, C, C]) });
-  const partF = new Uint8Array(A * A);
-  const pf = so.part_f.data;
-  for (let y = 0; y < A; y++) for (let xx = 0; xx < A; xx++) {
-    const j = (y >> 1) * C + (xx >> 1);
-    let bk = 0, bv = -1e9;
-    for (let p = 0; p < 17; p++) if (pf[p * C * C + j] > bv) { bv = pf[p * C * C + j]; bk = p; }
-    partF[y * A + xx] = bk;
-  }
+  const parts = (pf) => {
+    const out = new Uint8Array(A * A);
+    for (let y = 0; y < A; y++) for (let xx = 0; xx < A; xx++) {
+      const j = (y >> 1) * C + (xx >> 1);
+      let bk = 0, bv = -1e9;
+      for (let p = 0; p < 17; p++) if (pf[p * C * C + j] > bv) { bv = pf[p * C * C + j]; bk = p; }
+      out[y * A + xx] = bk;
+    }
+    return out;
+  };
+  const partF = parts(so.part_f.data), partB = parts(so.part_b.data);
   const kpz = kp.map((p, k) => {
     const ix = Math.min(C - 1, Math.max(0, Math.floor((p.x + 1) / 2 * C))), iy = Math.min(C - 1, Math.max(0, Math.floor((p.y + 1) / 2 * C)));
     return so.kpz.data[k * C * C + iy * C + ix];
@@ -256,14 +260,17 @@ export async function figure(img, onStep) {
   const zf = blurMasked(upsample(so.zf.data, C, A), mask, A, 3, 2);
   const th = blurMasked(upsample(so.thick.data, C, A), mask, A, 3, 2);
   const dist = chamfer(mask, A);
-  const mesh = build(mask, zf, th, dist, tex, backTex);
-  return { mesh, crop, mask, kp, kpz, partF, backTex, hasBack: !!back };
+  const b = build(mask, zf, th, dist, tex, backTex);
+  const { J, head } = joints(kp, kpz, b.T);
+  skin(b.geo, b.pix, b.n, mask, partF, partB, A, ((kp[11].y + kp[12].y) / 2 + 1) / 2 * A, J);
+  const { mesh, bones } = rig(b.geo, b.mats, J);
+  return { mesh, motion: new Motion(mesh, bones, J, head), crop, mask, kp, kpz, partF, backTex, hasBack: !!back };
 }
 
 function build(mask, zf, th, dist, frontTex, backTex) {
   const s = A, R = 7;
   const idx = new Int32Array(s * s).fill(-1);
-  const pos = [], uv = [], halves = [];
+  const pos = [], uv = [], halves = [], pix = [];
   let n = 0;
   for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
     const i = y * s + x;
@@ -275,6 +282,7 @@ function build(mask, zf, th, dist, frontTex, backTex) {
     pos.push((x + 0.5) / s * 2 - 1, -((y + 0.5) / s * 2 - 1), zf[i] - thick / 2 + half);
     uv.push((x + 0.5) / s, 1 - (y + 0.5) / s);
     halves.push(half);
+    pix.push(i);
   }
   const front = [], back = [];
   for (let y = 0; y < s - 1; y++) for (let x = 0; x < s - 1; x++) {
@@ -305,7 +313,8 @@ function build(mask, zf, th, dist, frontTex, backTex) {
   geo.computeBoundingBox();
   const bb = geo.boundingBox;
   const k = 1.7 / (bb.max.y - bb.min.y);
-  geo.translate(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2);
+  const T = { cx: (bb.min.x + bb.max.x) / 2, minY: bb.min.y, cz: (bb.min.z + bb.max.z) / 2, k };
+  geo.translate(-T.cx, -T.minY, -T.cz);
   geo.scale(k, k, k);
   const mat = (c) => {
     const t = new THREE.CanvasTexture(c);
@@ -313,8 +322,5 @@ function build(mask, zf, th, dist, frontTex, backTex) {
     t.anisotropy = 4;
     return new THREE.MeshStandardMaterial({ map: t, roughness: 0.85, metalness: 0 });
   };
-  const mesh = new THREE.Mesh(geo, [mat(frontTex), mat(backTex)]);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  return mesh;
+  return { geo, mats: [mat(frontTex), mat(backTex)], pix, n, T };
 }

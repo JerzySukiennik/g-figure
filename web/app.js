@@ -4,6 +4,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { figure, preload, BONES } from './figura.js';
 import { studio, bryce } from './scena.js';
+import { DANCES, DANCE_NAMES } from './ruch.js';
 
 ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
 ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 2) : 1;
@@ -20,21 +21,35 @@ const camera = new THREE.PerspectiveCamera(35, 1, 0.05, 400);
 camera.position.set(0.9, 1.35, 4.4);
 const controls = new OrbitControls(camera, view);
 controls.target.set(0, 0.88, 0);
+const home = new THREE.Vector3(0, 0.88, 0);
 controls.enableDamping = true;
 controls.maxPolarAngle = 1.62;
 controls.minDistance = 1.2;
 controls.maxDistance = 10;
 const looks = { studio: studio(), bryce: bryce(renderer) };
 for (const l of Object.values(looks)) { l.group.visible = false; scene.add(l.group); }
-let fig = null, spin = false, raf = 0;
+let fig = null, motion = null, spin = false, raf = 0, last = 0, danceIx = -1, homing = false;
 
 function request() { if (!raf) raf = requestAnimationFrame(frame); }
-function frame() {
+function frame(now) {
   raf = 0;
+  const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60;
+  last = now;
   const moving = controls.update();
-  if (spin && fig) fig.rotation.y += 0.012;
+  if (spin && fig && motion.mode !== 'ragdoll') fig.rotation.y += 0.012;
+  const animating = motion ? motion.step(dt) : false;
+  const c = motion && motion.center();
+  let delta = new THREE.Vector3();
+  if (c) homing = true;
+  if (c || homing) {
+    const goal = c ? fig.localToWorld(c).setY(Math.max(0.5, c.y * 0.6 + 0.35)) : home;
+    delta = goal.clone().sub(controls.target).multiplyScalar(c ? 0.06 : 0.08);
+    controls.target.add(delta);
+    camera.position.add(delta);
+    if (!c && delta.lengthSq() < 1e-6) homing = false;
+  }
   renderer.render(scene, camera);
-  if (moving || spin) request();
+  if (moving || spin || animating || homing) request(); else last = 0;
 }
 controls.addEventListener('change', request);
 
@@ -95,6 +110,10 @@ async function load(src) {
     const r = await figure(img, (s) => status(s, 'busy'));
     if (fig) { scene.remove(fig); fig.geometry.dispose(); for (const m of fig.material) { m.map.dispose(); m.dispose(); } }
     fig = r.mesh;
+    fig.frustumCulled = false;
+    motion = r.motion;
+    danceIx = -1;
+    syncButtons();
     scene.add(fig);
     debugView(r);
     $('bar').classList.remove('hidden');
@@ -119,6 +138,39 @@ window.addEventListener('drop', (e) => { const f = e.dataTransfer.files[0]; if (
 
 $('looks').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setLook(b.dataset.look); });
 $('spin').addEventListener('click', () => { spin = !spin; $('spin').classList.toggle('primary', spin); request(); });
+
+function syncButtons() {
+  const dancing = motion && motion.mode === 'dance', flopping = motion && motion.mode === 'ragdoll';
+  $('dance').textContent = dancing ? `Taniec: ${DANCE_NAMES[motion.dance]}` : 'Tańcz';
+  $('dance').classList.toggle('primary', dancing);
+  $('ragdoll').textContent = flopping ? 'Wstań' : 'Ragdoll';
+  $('ragdoll').classList.toggle('primary', flopping);
+}
+
+$('dance').addEventListener('click', () => {
+  if (!motion) return;
+  danceIx = motion.mode === 'dance' ? danceIx + 1 : 0;
+  if (danceIx >= DANCES.length) { danceIx = -1; motion.stand(); status('Stoi'); } else { motion.play(DANCES[danceIx]); status('Tańczy'); }
+  syncButtons();
+  request();
+});
+
+$('ragdoll').addEventListener('click', async () => {
+  if (!motion) return;
+  if (motion.mode === 'ragdoll') { motion.stand(); syncButtons(); status('Stoi'); request(); return; }
+  fig.rotation.y = 0;
+  status('Ładuję fizykę', 'busy');
+  try {
+    await motion.ragdoll();
+    status('Leci!');
+  } catch (e) {
+    console.error(e);
+    status('Fizyka nie wstała: ' + (e.message || e), 'err');
+  }
+  danceIx = -1;
+  syncButtons();
+  request();
+});
 $('glb').addEventListener('click', () => {
   if (!fig) return;
   new GLTFExporter().parse(fig, (buf) => {

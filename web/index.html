@@ -19,11 +19,11 @@
   #drop b { display: block; font: 600 18px/1.25 -apple-system, "SF Pro Display", system-ui, sans-serif; margin-bottom: 6px; }
   #drop span { color: var(--mute); display: block; margin-bottom: 18px; }
   #drop.over { outline: 2px dashed #111; outline-offset: -8px; }
-  button, label.btn { font: inherit; font-weight: 500; color: var(--ink); background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 8px 15px; cursor: pointer; }
+  button, label.btn { white-space: nowrap; font: inherit; font-weight: 500; color: var(--ink); background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 8px 15px; cursor: pointer; }
   button:hover, label.btn:hover { background: #f6f6f3; }
   label.btn.primary, button.primary { background: #111; color: #fff; border-color: #111; }
   label.btn.primary:hover { background: #2a2a2a; }
-  #bar { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); display: flex; gap: 8px; align-items: center; padding: 7px; }
+  #bar { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; align-items: center; padding: 7px; width: max-content; max-width: calc(100vw - 24px); }
   #bar.hidden { display: none; }
   .seg { display: flex; background: #ecece8; border-radius: 999px; padding: 3px; }
   .seg button { border: 0; background: transparent; padding: 6px 13px; }
@@ -41,7 +41,7 @@
   body.dark header h1 { color: #fff; }
   body.dark header p, body.dark #status { color: rgba(255,255,255,0.78); }
   body.dark #status i { background: #fff; }
-  @media (max-width: 640px) { #side { width: 96px; } #status { top: 52px; } header p { display: none; } }
+  @media (max-width: 640px) { #side { width: 96px; } #status { top: 52px; } header p { display: none; } #bar { bottom: max(12px, env(safe-area-inset-bottom)); gap: 6px; } button, label.btn { padding: 7px 11px; font-size: 13px; } }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js"></script>
 <script type="importmap">
@@ -62,6 +62,8 @@
 </div>
 <div id="bar" class="card hidden">
   <div class="seg" id="looks"><button data-look="studio" class="on">Studio</button><button data-look="bryce">Bryce</button></div>
+  <button id="dance">Tańcz</button>
+  <button id="ragdoll">Ragdoll</button>
   <button id="spin">Obracaj</button>
   <button id="glb">Pobierz GLB</button>
   <label class="btn">Nowe zdjęcie<input id="file2" type="file" accept="image/*"></label>
