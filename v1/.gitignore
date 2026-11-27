@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+Niepotrzebne/
+*.pt
+.DS_Store
+models/*.pt

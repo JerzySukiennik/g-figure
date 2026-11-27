@@ -1,0 +1,15 @@
+{
+  "id": "jerzysukiennik/gfigure-back",
+  "title": "gfigure back",
+  "code_file": "run.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": "true",
+  "enable_gpu": true,
+  "enable_internet": true,
+  "machine_shape": "NvidiaTeslaT4",
+  "dataset_sources": ["hserdaraltan/deepfashion-inshop-clothes-retrieval", "jerzysukiennik/gfigure-weights"],
+  "competition_sources": [],
+  "kernel_sources": [],
+  "model_sources": []
+}

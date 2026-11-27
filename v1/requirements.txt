@@ -1,0 +1,7 @@
+numba==0.60.0
+numpy==1.26.4
+pillow
+torch==2.2.2
+onnx<1.17
+onnxruntime<1.20
+ml-dtypes<0.5

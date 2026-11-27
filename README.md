@@ -60,7 +60,7 @@ code.
 - Net D (back): v2 trained on 429 strictly filtered DeepFashion front/back pairs plus 8,000 Ludki pairs. Backs of heads come out as hair and clothes carry over, patterns stay blurred. v1, trained on 3,303 loosely filtered pairs, learned from back shots that were often close-ups of legs and came out muddy.
 - App in `web/`: photo in, rotatable 3D figure out in about 5 s on a laptop, Studio and Bryce looks, GLB download. The figure gets a 17-bone skeleton from the keypoints and their predicted depth, skin weights from the predicted body parts (front and back), three procedural dances and a Rapier ragdoll with the camera following it.
 
-Run it locally by serving the repo root and opening `/web/`. The ONNX files live in `models/` and are not in git yet.
+Live at https://g-figure.gzowo.fun. To run it locally, serve the repo root with any static server and open `/`. The ONNX files in `models/` are int8 quantized (33 MB for all three nets); the fp32 originals are about four times larger and differ by under 1% on the mask and a few millimetres in depth.
 
 ## Setup
 

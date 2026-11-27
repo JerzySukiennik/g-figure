@@ -1,0 +1,43 @@
+{
+ "res": 128,
+ "sigma_px": 1.5,
+ "steps": 38414,
+ "parts": [
+  "bg",
+  "head",
+  "neck",
+  "chest",
+  "belly",
+  "l_uarm",
+  "l_farm",
+  "l_hand",
+  "r_uarm",
+  "r_farm",
+  "r_hand",
+  "l_thigh",
+  "l_shin",
+  "l_foot",
+  "r_thigh",
+  "r_shin",
+  "r_foot"
+ ],
+ "keypoints": [
+  "nose",
+  "l_eye",
+  "r_eye",
+  "l_ear",
+  "r_ear",
+  "l_shoulder",
+  "r_shoulder",
+  "l_elbow",
+  "r_elbow",
+  "l_wrist",
+  "r_wrist",
+  "l_hip",
+  "r_hip",
+  "l_knee",
+  "r_knee",
+  "l_ankle",
+  "r_ankle"
+ ]
+}

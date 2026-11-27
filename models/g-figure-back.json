@@ -1,0 +1,8 @@
+{
+ "res": 256,
+ "frac": 0.86,
+ "input": "cat(rgb*2-1 masked, mask*2-1)",
+ "output": "back rgb in [-1,1], mirrored onto the front silhouette",
+ "steps": 15000,
+ "hours": 2.236
+}

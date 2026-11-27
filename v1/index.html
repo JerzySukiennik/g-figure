@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>G-Figure</title>
+<!-- G-Figure: a photo of a person becomes a 3D figure, every network runs in the browser. -->
+<style>
+  :root { --ink: #111; --mute: #7b7b76; --line: rgba(0,0,0,0.09); --card: rgba(255,255,255,0.86); }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #f2f2ef; color: var(--ink); font: 14px/1.4 -apple-system, "SF Pro Text", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  header { position: fixed; top: 22px; left: 26px; pointer-events: none; }
+  header h1 { margin: 0; font: 600 22px/1 -apple-system, "SF Pro Display", system-ui, sans-serif; letter-spacing: -0.01em; }
+  header p { margin: 6px 0 0; color: var(--mute); font-size: 13px; }
+  .card { background: var(--card); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border: 1px solid var(--line); border-radius: 14px; }
+  #drop { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(420px, 86vw); padding: 34px 28px; text-align: center; transition: opacity .25s, transform .25s; }
+  #drop.hidden { opacity: 0; pointer-events: none; transform: translate(-50%, -46%); }
+  #drop b { display: block; font: 600 18px/1.25 -apple-system, "SF Pro Display", system-ui, sans-serif; margin-bottom: 6px; }
+  #drop span { color: var(--mute); display: block; margin-bottom: 18px; }
+  #drop.over { outline: 2px dashed #111; outline-offset: -8px; }
+  button, label.btn { white-space: nowrap; font: inherit; font-weight: 500; color: var(--ink); background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 8px 15px; cursor: pointer; }
+  button:hover, label.btn:hover { background: #f6f6f3; }
+  label.btn.primary, button.primary { background: #111; color: #fff; border-color: #111; }
+  label.btn.primary:hover { background: #2a2a2a; }
+  #bar { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; align-items: center; padding: 7px; width: max-content; max-width: calc(100vw - 24px); }
+  #bar.hidden { display: none; }
+  .seg { display: flex; background: #ecece8; border-radius: 999px; padding: 3px; }
+  .seg button { border: 0; background: transparent; padding: 6px 13px; }
+  .seg button.on { background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,0.12); }
+  #status { position: fixed; left: 26px; top: 72px; color: var(--mute); font-size: 13px; display: flex; align-items: center; gap: 8px; }
+  #status i { width: 8px; height: 8px; border-radius: 50%; background: #111; opacity: 0; }
+  #status.busy i { opacity: 1; animation: pulse 0.9s ease-in-out infinite; }
+  #status.err { color: #b3261e; }
+  @keyframes pulse { 50% { transform: scale(0.55); opacity: 0.4; } }
+  #side { position: fixed; right: 22px; top: 22px; width: 150px; padding: 8px; display: none; flex-direction: column; gap: 8px; }
+  #side.on { display: flex; }
+  #side canvas { width: 100%; aspect-ratio: 1; border-radius: 9px; display: block; background: #ddd; }
+  #side small { color: var(--mute); font-size: 11.5px; padding: 0 2px; }
+  input[type=file] { display: none; }
+  body.dark header h1 { color: #fff; }
+  body.dark header p, body.dark #status { color: rgba(255,255,255,0.78); }
+  body.dark #status i { background: #fff; }
+  @media (max-width: 640px) { #side { width: 96px; } #status { top: 52px; } header p { display: none; } #bar { bottom: max(12px, env(safe-area-inset-bottom)); gap: 6px; } button, label.btn { padding: 7px 11px; font-size: 13px; } }
+</style>
+<script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js"></script>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/" } }
+</script>
+</head>
+<body>
+<canvas id="view"></canvas>
+<header><h1>G-Figure</h1><p>Zdjęcie człowieka → figurka 3D. Wszystko liczy się w Twojej przeglądarce.</p></header>
+<div id="drop" class="card">
+  <b>Wrzuć zdjęcie całej postaci</b>
+  <span>Jedna osoba od stóp do głów, tło dowolne. Zdjęcie nie wychodzi z telefonu.</span>
+  <label class="btn primary">Wybierz zdjęcie<input id="file" type="file" accept="image/*"></label>
+</div>
+<div id="side" class="card">
+  <canvas id="dbg" width="256" height="256"></canvas><small>Co widzi sieć</small>
+  <canvas id="backv" width="256" height="256"></canvas><small>Zmyślone plecy</small>
+</div>
+<div id="bar" class="card hidden">
+  <div class="seg" id="looks"><button data-look="studio" class="on">Studio</button><button data-look="bryce">Bryce</button></div>
+  <button id="dance">Tańcz</button>
+  <button id="ragdoll">Ragdoll</button>
+  <button id="spin">Obracaj</button>
+  <button id="glb">Pobierz GLB</button>
+  <label class="btn">Nowe zdjęcie<input id="file2" type="file" accept="image/*"></label>
+</div>
+<div id="status"><i></i><span id="msg">Ładuję sieci…</span></div>
+<script type="module" src="./app.js"></script>
+</body>
+</html>
