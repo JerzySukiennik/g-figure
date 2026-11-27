@@ -91,18 +91,22 @@ def prep(items, cut, dev, workers, log, any_pose=False):
                     boxes.setdefault(int(idx[j]), [None, None, None, None])
                     boxes[int(idx[j])][side] = box
                     boxes[int(idx[j])][2 + side] = peak[j]
-    keep_full, keep_knee = [], []
+    keep, both, full_f, full_b, same = [], 0, 0, 0, 0
     for i, (bf, bb, pf, pb) in boxes.items():
         if bf is None or bb is None:
             continue
-        ankles_f, ankles_b = min(pf[15], pf[16]), min(pb[15], pb[16])
-        knees_f = min(pf[13], pf[14])
-        if pf[0] > 0.25 and ankles_f > 0.25 and ankles_b > 0.2:
-            keep_full.append(i)
-        elif pf[0] > 0.25 and knees_f > 0.25:
-            keep_knee.append(i)
-    log(f"pairs {len(items)}, both found {sum(1 for v in boxes.values() if v[0] is not None and v[1] is not None)}, full body {len(keep_full)}, to knees {len(keep_knee)}")
-    keep = keep_full if len(keep_full) >= 3000 else keep_full + keep_knee
+        both += 1
+        af = (bf[3] - bf[1]) / max(bf[2] - bf[0], 1e-6)
+        ab = (bb[3] - bb[1]) / max(bb[2] - bb[0], 1e-6)
+        ok_f = pf[0] > 0.25 and min(pf[15], pf[16]) > 0.25
+        ok_b = min(pb[5], pb[6]) > 0.25 and min(pb[15], pb[16]) > 0.2
+        ok_s = abs(af - ab) / af < 0.2
+        full_f += ok_f
+        full_b += ok_f and ok_b
+        same += ok_f and ok_b and ok_s
+        if ok_f and ok_b and ok_s:
+            keep.append(i)
+    log(f"pairs {len(items)}, both found {both}, front full {full_f}, back full too {full_b}, same proportions {same}")
     if any_pose:
         keep = [i for i, v in boxes.items() if v[0] is not None and v[1] is not None]
     n = len(keep)
@@ -127,6 +131,24 @@ def prep(items, cut, dev, workers, log, any_pose=False):
     return data
 
 
+def synthetic(n, log):
+    import numba
+    from gfigure import ludki
+    numba.set_num_threads(os.cpu_count() or 2)
+    t = time.time()
+    out = np.zeros((n, S, S, 8), np.uint8)
+    for a in range(0, n, 64):
+        b = min(64, n - a)
+        R = ludki.render(ludki.sample(b, seed=777000 + a), res=S)
+        m = R["mask"][..., None]
+        out[a:a + b, ..., 0:3] = (np.clip(R["rgb"], 0, 1) * 255).astype(np.uint8)
+        out[a:a + b, ..., 3] = m[..., 0] * 255
+        out[a:a + b, ..., 4:7] = (np.clip(R["back"], 0, 1) * 255).astype(np.uint8)
+        out[a:a + b, ..., 7] = m[..., 0] * 255
+    log(f"rendered {n} Ludki pairs in {time.time() - t:.0f}s")
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--fashion", default="/kaggle/input")
@@ -142,6 +164,7 @@ def main():
     ap.add_argument("--cpu-threads", type=int, default=0)
     ap.add_argument("--any-pose", action="store_true")
     ap.add_argument("--min-pairs", type=int, default=64)
+    ap.add_argument("--ludki", type=int, default=0)
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     if a.cpu_threads:
@@ -167,6 +190,8 @@ def main():
     del cut
     n = len(data)
     log(f"prepared {n} aligned pairs in {time.time() - t0:.0f}s")
+    np.save(os.path.join(a.out, "pairs.npy"), data)
+    syn = torch.from_numpy(synthetic(a.ludki, log)) if a.ludki else None
     if n < a.min_pairs:
         raise SystemExit("too few pairs")
     nval = max(2, min(256, n // 10))
@@ -175,8 +200,8 @@ def main():
     allt = torch.from_numpy(data)
     del data
 
-    def batch(idx, aug):
-        t = allt[np.sort(idx)].to(dev, non_blocking=True).permute(0, 3, 1, 2).float() / 255
+    def batch(idx, aug, src=None):
+        t = (allt if src is None else src)[np.sort(idx)].to(dev, non_blocking=True).permute(0, 3, 1, 2).float() / 255
         front, fm, back, bm = t[:, 0:3], t[:, 3:4], t[:, 4:7], t[:, 7:8]
         if aug:
             B = t.shape[0]
@@ -238,7 +263,12 @@ def main():
         if (time.time() - t0) / 3600 > a.max_hours:
             log(f"max hours reached at step {step}")
             break
-        x, tgt, _, w = batch(rng.choice(tr_idx, a.batch), True)
+        if syn is None:
+            x, tgt, _, w = batch(rng.choice(tr_idx, a.batch), True)
+        else:
+            h = a.batch // 2
+            r1, r2 = batch(rng.choice(tr_idx, a.batch - h), True), batch(rng.integers(0, len(syn), h), True, syn)
+            x, tgt, w = (torch.cat([u, v]) for u, v in ((r1[0], r2[0]), (r1[1], r2[1]), (r1[3], r2[3])))
         with torch.autocast(dev.type, dtype=torch.float16, enabled=amp):
             pred = model(x)
         loss, parts = losses(pred.float(), tgt, w)
